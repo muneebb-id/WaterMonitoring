@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HydroGuard - Tank Monitoring System</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-deep: #0b0f1a;
+            --card-bg: rgba(30, 41, 59, 0.7);
+            --accent-cyan: #22d3ee;
+            --accent-blue: #3b82f6;
+            --danger: #f43f5e;
+            --success: #10b981;
+            --warning: #fbbf24;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at top right, #1e293b, var(--bg-deep));
+            color: #f8fafc;
+            margin: 0; padding: 20px;
+            min-height: 100vh;
+        }
+
+        .dashboard-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            grid-template-rows: auto auto;
+            gap: 20px;
+        }
+
+        header {
+            grid-column: 1 / -1;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 0;
+        }
+
+        .card {
+            background: var(--card-bg);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            padding: 24px;
+            transition: all 0.3s ease;
+        }
+
+        .card:hover { border-color: var(--accent-cyan); }
+
+        /* Widget Stats */
+        .stat-card { text-align: center; }
+        .label { font-size: 0.85rem; color: #94a3b8; text-transform: uppercase; letter-spacing: 1px; }
+        .value { font-size: 2.5rem; font-weight: 700; margin: 10px 0; }
+        .unit { font-size: 1rem; color: #64748b; }
+
+        /* Grafik Area */
+        .chart-area { grid-column: 1 / 4; }
+        
+        /* Tank Visual */
+        .tank-area { grid-column: 4 / 5; display: flex; flex-direction: column; align-items: center; }
+        .tank-body {
+            width: 80px; height: 180px;
+            border: 3px solid #334155;
+            border-radius: 12px;
+            position: relative;
+            background: rgba(0,0,0,0.3);
+            overflow: hidden;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.5);
+        }
+        .water-fill {
+            position: absolute; bottom: 0; width: 100%;
+            background: linear-gradient(180deg, var(--accent-cyan), var(--accent-blue));
+            box-shadow: 0 0 15px var(--accent-blue);
+            transition: height 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        /* History Table */
+        .history-area { grid-column: 1 / -1; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th { text-align: left; padding: 12px; color: var(--accent-cyan); border-bottom: 2px solid #334155; }
+        td { padding: 12px; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 0.9rem; }
+        .status-pill {
+            padding: 4px 10px; border-radius: 50px; font-size: 0.75rem; font-weight: 600;
+        }
+
+        /* Controls */
+        .badge { background: var(--success); color: white; padding: 5px 12px; border-radius: 50px; font-size: 0.8rem; }
+        .pulse { animation: pulse-animation 2s infinite; }
+        @keyframes pulse-animation { 
+            0% { box-shadow: 0 0 0 0px rgba(34, 211, 238, 0.4); }
+            100% { box-shadow: 0 0 0 10px rgba(34, 211, 238, 0); }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div>
+            <h2 style="margin:0; color: var(--accent-cyan);">HydroGuard <span style="font-weight: 300; color: #fff;">v2.5</span></h2>
+            <p style="margin:0; font-size: 0.8rem; color: #64748b;">Industrial Pressure Monitoring System</p>
+        </div>
+        <div class="badge pulse" id="globalStatus">SYSTEM ACTIVE</div>
+    </header>
+
+    <div class="dashboard-container">
+        <div class="card stat-card">
+            <div class="label">Tekanan</div>
+            <div class="value" id="p-val" style="color: var(--accent-cyan);">2.50</div>
+            <div class="unit">Bar (PSI)</div>
+        </div>
+
+        <div class="card stat-card">
+            <div class="label">Level Air</div>
+            <div class="value" id="l-val" style="color: var(--accent-blue);">50</div>
+            <div class="unit">Persentase (%)</div>
+        </div>
+
+        <div class="card chart-area">
+            <canvas id="mainChart" height="100"></canvas>
+        </div>
+
+        <div class="card tank-area">
+            <div class="label">Visual Level</div>
+            <div class="tank-body" style="margin-top:20px;">
+                <div id="tank-water" class="water-fill" style="height: 50%;"></div>
+            </div>
+        </div>
+
+        <div class="card history-area">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <h3 style="margin:0;">Riwayat Aktivitas Log</h3>
+                <small id="last-sync" style="color:#64748b;">Sinkronisasi terakhir: --:--</small>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Waktu</th>
+                        <th>Tekanan</th>
+                        <th>Kapasitas</th>
+                        <th>Indikator</th>
+                    </tr>
+                </thead>
+                <tbody id="logTable">
+                    </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        let pData = Array(30).fill(2.5);
+        let currentP = 2.5;
+        let labels = Array(30).fill('');
+        
+        const ctx = document.getElementById('mainChart').getContext('2d');
+        const chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Pressure',
+                    data: pData,
+                    borderColor: '#22d3ee',
+                    borderWidth: 3,
+                    pointRadius: 0,
+                    fill: true,
+                    backgroundColor: 'rgba(34, 211, 238, 0.05)',
+                    tension: 0.4
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: { min: 0, max: 5, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#64748b' } },
+                    x: { display: false }
+                }
+            }
+        });
+
+        function updateSystem() {
+            // LOGIKA DINAMIS: Ada 10% peluang terjadi "lonjakan" atau "kebocoran"
+            let chance = Math.random();
+            if (chance > 0.92) {
+                currentP += 1.5; // Lonjakan tekanan (Testing Bahaya)
+            } else if (chance < 0.08) {
+                currentP -= 1.2; // Penurunan drastis
+            } else {
+                currentP += (Math.random() - 0.5) * 0.2; // Fluktuasi normal
+            }
+
+            // Batasan sensor
+            currentP = Math.max(0.2, Math.min(4.8, currentP));
+
+            // Update UI
+            document.getElementById('p-val').innerText = currentP.toFixed(2);
+            document.getElementById('l-val').innerText = (currentP/5*100).toFixed(0);
+            document.getElementById('tank-water').style.height = (currentP/5*100) + '%';
+            
+            // Update Chart
+            chart.data.datasets[0].data.push(currentP);
+            chart.data.datasets[0].data.shift();
+            chart.update('none');
+
+            // Cek Status Global
+            const globalBadge = document.getElementById('globalStatus');
+            if(currentP > 4.0) {
+                globalBadge.innerText = "ALARM: OVERPRESSURE";
+                globalBadge.style.background = "var(--danger)";
+            } else if(currentP < 1.0) {
+                globalBadge.innerText = "WARNING: LOW LEVEL";
+                globalBadge.style.background = "var(--warning)";
+            } else {
+                globalBadge.innerText = "SYSTEM OPTIMAL";
+                globalBadge.style.background = "var(--success)";
+            }
+
+            // Simpan riwayat tiap 5 detik
+            if (Math.floor(Date.now() / 1000) % 5 === 0) {
+                addLogRow();
+            }
+        }
+
+        function addLogRow() {
+            const time = new Date().toLocaleTimeString();
+            const table = document.getElementById('logTable');
+            const level = (currentP/5*100).toFixed(0);
+            
+            let statusClass = "var(--success)";
+            let statusText = "Stabil";
+            if(currentP > 4) { statusClass = "var(--danger)"; statusText = "Kritis"; }
+            else if(currentP < 1.5) { statusClass = "var(--warning)"; statusText = "Rendah"; }
+
+            const row = `<tr>
+                <td>${time}</td>
+                <td style="font-weight:600;">${currentP.toFixed(2)} Bar</td>
+                <td>${level}%</td>
+                <td><span class="status-pill" style="background:${statusClass}">${statusText}</span></td>
+            </tr>`;
+            
+            table.insertAdjacentHTML('afterbegin', row);
+            document.getElementById('last-sync').innerText = "Update terakhir: " + time;
+            
+            if(table.children.length > 8) table.lastElementChild.remove();
+        }
+
+        setInterval(updateSystem, 1000);
+    </script>
+</body>
+</html>
